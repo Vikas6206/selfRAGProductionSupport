@@ -1,0 +1,14 @@
+langchain
+langchain_core
+langchain-community
+langchain-groq
+langchain-text-splitters
+langgraph
+faiss-cpu
+pypdf
+pydantic
+python-dotenv
+fastembed
+ipywidgets
+tavily-python
+langchain-tavily
