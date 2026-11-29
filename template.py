@@ -1,3 +1,5 @@
+#This file is used to generate the project structure
+
 from pathlib import Path
 
 # List of Folders
