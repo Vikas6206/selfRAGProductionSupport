@@ -34,6 +34,7 @@ class Settings(BaseModel):
     top_k: int = int(os.getenv("TOP_K", "5"))
     max_support_retries: int = int(os.getenv("MAX_SUPPORT_RETRIES", "2"))
     max_retrieval_retries: int = int(os.getenv("MAX_RETRIEVAL_RETRIES", "2"))
+    max_retrieval_rewrites: int = int(os.getenv("MAX_RETRIEVAL_REWRITES", "2"))
     max_web_rewrites: int = int(os.getenv("MAX_WEB_REWRITES", "2"))
     database_path: str = os.getenv("DATABASE_PATH", "data/audit.db")
 
