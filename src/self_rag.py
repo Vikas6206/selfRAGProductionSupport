@@ -66,6 +66,10 @@ def _llm():
     )
 
 
+def _structured_llm(schema: type[BaseModel]):
+    return _llm().with_structured_output(schema, method="json_schema")
+
+
 def _trace(state: RAGState, item: str):
     return [*(state.get("trace") or []), item]
 
@@ -101,7 +105,7 @@ def contextualize_question(state: RAGState):
         ("human", "Previous conversation:\n{history}\n\nNewest message:\n{question}"),
     ])
     out = QueryRewrite.model_validate(
-        _llm().with_structured_output(QueryRewrite).invoke(
+        _structured_llm(QueryRewrite).invoke(
             prompt.format_messages(history=history, question=user_question)
         )
     )
@@ -122,7 +126,7 @@ def decide_retrieval(state: RAGState):
         ("human", "Question: {question}"),
     ])
     out = RetrieveDecision.model_validate(
-        _llm().with_structured_output(RetrieveDecision).invoke(prompt.format_messages(question=state.get("question", "")))
+        _structured_llm(RetrieveDecision).invoke(prompt.format_messages(question=state.get("question", "")))
     )
     return {"need_retrieval": out.should_retrieve, "trace": _trace(state, f"Retrieval decision: {out.should_retrieve}")}
 
@@ -153,7 +157,7 @@ def grade_relevance(state: RAGState):
         ("system", "Judge relevance at the topic/evidence level. A document is relevant when it contains information useful for answering the user's question. Do not require the exact final answer. Be strict about unrelated content."),
         ("human", "Question:\n{question}\n\nDocument:\n{document}"),
     ])
-    grader = _llm().with_structured_output(RelevanceDecision)
+    grader = _structured_llm(RelevanceDecision)
     relevant = []
     for d in state.get("docs", []):
         try:
@@ -184,7 +188,7 @@ def rewrite_internal_query(state: RAGState):
         ("system", "Rewrite the operations question for semantic vector retrieval over internal cloud runbooks, SOPs, postmortems, architecture notes, and troubleshooting documents. Use 6-18 words, preserve service names and error symptoms, add useful operations keywords, remove filler, and do not answer."),
         ("human", "Question: {question}\nPrevious query: {previous}"),
     ])
-    out = QueryRewrite.model_validate(_llm().with_structured_output(QueryRewrite).invoke(prompt.format_messages(question=state.get("question", ""), previous=state.get("retrieval_query", ""))))
+    out = QueryRewrite.model_validate(_structured_llm(QueryRewrite).invoke(prompt.format_messages(question=state.get("question", ""), previous=state.get("retrieval_query", ""))))
     return {"retrieval_query": out.query, "retrieval_rewrites": state.get("retrieval_rewrites", 0)+1, "docs": [], "relevant_docs": [], "trace": _trace(state, f"Rewrote internal query: {out.query}")}
 
 
@@ -193,7 +197,7 @@ def rewrite_web_query(state: RAGState):
         ("system", "Rewrite the question into a concise internet search query of 6-14 words. Preserve important entities. Add recency wording when the question asks for latest/current/today. Do not answer."),
         ("human", "Question: {question}\nPrevious web query: {previous}"),
     ])
-    out = QueryRewrite.model_validate(_llm().with_structured_output(QueryRewrite).invoke(prompt.format_messages(question=state.get("question", ""), previous=state.get("web_query", ""))))
+    out = QueryRewrite.model_validate(_structured_llm(QueryRewrite).invoke(prompt.format_messages(question=state.get("question", ""), previous=state.get("web_query", ""))))
     return {"web_query": out.query, "web_rewrites": state.get("web_rewrites", 0)+1, "docs": [], "relevant_docs": [], "trace": _trace(state, f"Prepared internet search query: {out.query}")}
 
 
@@ -229,7 +233,7 @@ def check_support(state: RAGState):
         ("system", "Verify whether every meaningful claim in the answer is supported by the supplied evidence. Return fully_supported only when all important claims are grounded; partially_supported when some claims are grounded but some are not; no_support when key claims are unsupported. Evidence excerpts should be short."),
         ("human", "Question:\n{question}\n\nAnswer:\n{answer}\n\nEvidence:\n{context}"),
     ])
-    out = SupportDecision.model_validate(_llm().with_structured_output(SupportDecision).invoke(prompt.format_messages(question=state.get("question", ""), answer=state.get("answer", ""), context=state.get("context", ""))))
+    out = SupportDecision.model_validate(_structured_llm(SupportDecision).invoke(prompt.format_messages(question=state.get("question", ""), answer=state.get("answer", ""), context=state.get("context", ""))))
     return {"support_status": out.status, "evidence": out.evidence, "trace": _trace(state, f"Support check: {out.status}")}
 
 
@@ -256,7 +260,7 @@ def check_usefulness(state: RAGState):
         ("human", "Question:\n{question}\n\nAnswer:\n{answer}"),
     ])
     out = UsefulnessDecision.model_validate(
-        _llm().with_structured_output(UsefulnessDecision).invoke(prompt.format_messages(question=state.get("question", ""), answer=state.get("answer", "")))
+        _structured_llm(UsefulnessDecision).invoke(prompt.format_messages(question=state.get("question", ""), answer=state.get("answer", "")))
     )
     return {"usefulness": out.status, "use_reason": out.reason, "trace": _trace(state, f"Usefulness check: {out.status}")}
 

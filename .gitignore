@@ -13,3 +13,4 @@ ProblemStatement.txt
 venv/
 .ipynb_checkpoints/
 .python-version
+data/
