@@ -1,8 +1,19 @@
 const THREAD_KEY = 'cloudops_sentinel_thread_id';
-function newThreadId(){ return 'incident-' + crypto.randomUUID(); }
+function newThreadId(){
+  if(typeof crypto.randomUUID==='function') return 'incident-' + crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&0x0f)|0x40;
+  bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  return 'incident-' + `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
 let threadId = localStorage.getItem(THREAD_KEY) || newThreadId();
 localStorage.setItem(THREAD_KEY, threadId);
 
+const nav = document.querySelector('.nav');
+const tabs = [...nav.querySelectorAll('[role="tab"]')];
+const auditStatus = document.getElementById('auditStatus');
+const auditResults = document.getElementById('auditResults');
 const q = document.getElementById('question');
 const send = document.getElementById('sendBtn');
 const messages = document.getElementById('messages');
@@ -15,6 +26,53 @@ const sessionId = document.getElementById('sessionId');
 const newSessionBtn = document.getElementById('newSessionBtn');
 function renderSession(){ if(sessionId) sessionId.textContent='MEMORY / '+threadId.slice(-8).toUpperCase(); }
 renderSession();
+
+async function loadAudits(){
+  auditStatus.textContent='Loading recent incidents…';
+  auditResults.innerHTML='';
+  try{
+    const r=await fetch('/api/audits?limit=100');
+    const audits=await r.json();
+    if(!r.ok) throw new Error(audits.detail||'Request failed');
+    if(!Array.isArray(audits)) throw new Error('Unexpected audit response');
+    if(!audits.length){
+      auditStatus.textContent='No incidents have been recorded yet.';
+      return;
+    }
+    auditStatus.textContent=`Showing ${audits.length} most recent incident${audits.length===1?'':'s'}.`;
+    auditResults.innerHTML=`<div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time</th><th>Question and response</th><th>Route</th><th>Web search</th></tr></thead><tbody>${audits.map(audit=>{
+      const timestamp=Date.parse(audit.created_at);
+      const time=Number.isNaN(timestamp)?audit.created_at:new Date(timestamp).toLocaleString();
+      return `<tr><td>${esc(time)}</td><td><strong>${esc(audit.question)}</strong><details><summary>View response</summary><p>${esc(audit.answer)}</p></details></td><td>${esc(audit.route||'—')}</td><td>${audit.used_web?'Yes':'No'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }catch(e){
+    auditStatus.textContent='Unable to load audit trail: '+e.message;
+  }
+}
+
+function activateTab(tab, focus=false){
+  tabs.forEach(item=>{
+    const selected=item===tab;
+    item.classList.toggle('active',selected);
+    item.setAttribute('aria-selected',String(selected));
+    item.tabIndex=selected?0:-1;
+    document.getElementById(item.getAttribute('aria-controls')).hidden=!selected;
+  });
+  if(focus) tab.focus();
+  if(tab.dataset.view==='audits') loadAudits();
+}
+
+nav.addEventListener('click',e=>{
+  const tab=e.target.closest('[role="tab"]');
+  if(tab&&nav.contains(tab)) activateTab(tab);
+});
+nav.addEventListener('keydown',e=>{
+  const current=tabs.indexOf(document.activeElement);
+  if(current<0||!['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return;
+  e.preventDefault();
+  const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(e.key==='ArrowDown'?1:-1)+tabs.length)%tabs.length;
+  activateTab(tabs[next],true);
+});
 
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));}
 function addMessage(role, html, meta=''){
@@ -54,7 +112,7 @@ async function ask(){
 
 send.addEventListener('click',ask);
 q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask();}});
-starters.addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(!b)return;q.value=b.dataset.q;q.focus();});
+starters.addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(!b)return;q.value=b.dataset.q;ask();});
 fileInput.addEventListener('change',()=>{fileLabel.textContent=fileInput.files[0]?.name||'Choose runbook';uploadStatus.textContent='';});
 
 upload.addEventListener('click',async()=>{
